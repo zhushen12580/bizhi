@@ -1,0 +1,14 @@
+{
+  "name": "bizhi",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "check": "tsc --noEmit && esbuild web/check.ts --bundle --platform=node --log-level=warning --outfile=.build/check.cjs && node .build/check.cjs",
+    "bundle": "esbuild web/main.ts --bundle --minify --format=iife --log-level=warning --outfile=.build/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}
