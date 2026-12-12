@@ -13,12 +13,7 @@ function Run($command) {
 
 if (-not (Test-Path node_modules)) { Run 'npm install --no-audit --no-fund --silent' }
 Run 'npm run --silent check'
-Run 'npm run --silent bundle'
-
-$utf8 = New-Object System.Text.UTF8Encoding $false
-$bundle = [IO.File]::ReadAllText("$PWD\.build\main.js", $utf8).Replace('</script', '<\/script')
-$page = [IO.File]::ReadAllText("$PWD\web\index.html", $utf8).Replace('/*BUNDLE*/', $bundle)
-[IO.File]::WriteAllText("$PWD\.build\index.html", $page, $utf8)
+Run 'npm run --silent build:web'
 
 $sdk = ".build\webview2-$webView2Version"
 if (-not (Test-Path $sdk)) {
@@ -33,10 +28,10 @@ $loader = "$sdk\runtimes\win-x64\native\WebView2Loader.dll"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $exe = Join-Path $OutDir 'bizhi.exe'
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" `
-    /win32manifest:host\app.manifest /resource:.build\index.html,index.html "/reference:$core" host\*.cs
+    /win32manifest:host\app.manifest /resource:.build\site\index.html,index.html "/reference:$core" host\*.cs
 if ($LASTEXITCODE -ne 0) { throw 'C# 编译失败' }
 Copy-Item $core, $loader $OutDir
-Copy-Item .build\index.html (Join-Path $OutDir 'preview.html')
+Copy-Item .build\site\index.html (Join-Path $OutDir 'preview.html')
 
 $self = Start-Process $exe -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
 if ($self.ExitCode -ne 0) { throw '宿主自检失败' }

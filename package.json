@@ -4,7 +4,8 @@
   "license": "MIT",
   "scripts": {
     "check": "tsc --noEmit && esbuild web/check.ts --bundle --platform=node --log-level=warning --outfile=.build/check.cjs && node .build/check.cjs",
-    "bundle": "esbuild web/main.ts --bundle --minify --format=iife --log-level=warning --outfile=.build/main.js"
+    "bundle": "esbuild web/main.ts --bundle --minify --format=iife --log-level=warning --outfile=.build/main.js",
+    "build:web": "npm run --silent bundle && node build-web.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
