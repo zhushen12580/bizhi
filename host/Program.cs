@@ -67,6 +67,9 @@ sealed class Wallpaper : ApplicationContext
     const string AppName = "bizhi";
     const string OptionsKey = @"Software\bizhi";
     const string OverlayValue = "Overlay";
+    const string SceneValue = "Scene";
+    readonly ToolStripMenuItem scenes = new ToolStripMenuItem("场景");
+    int scene = -1;
 
     readonly NativeWindow host = new NativeWindow();
     readonly NotifyIcon tray = new NotifyIcon();
@@ -84,7 +87,23 @@ sealed class Wallpaper : ApplicationContext
     public Wallpaper()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("下一个视角", null, (s, e) => Post("{\"next\":true}"));
+        string[] names = { "自动轮换（10 分钟）", "浮光水母", "浅礁巡游", "蓝潮俯瞰", "极光月海" };
+        using (var key = Registry.CurrentUser.OpenSubKey(OptionsKey))
+        {
+            if (key != null) scene = (int)key.GetValue(SceneValue, -1);
+        }
+        if (scene < -1 || scene >= names.Length - 1) scene = -1;
+        for (int i = 0; i < names.Length; i++)
+        {
+            int index = i - 1;
+            scenes.DropDownItems.Add(new ToolStripMenuItem(names[i], null, (s, e) => SelectScene(index)) { Checked = scene == index });
+        }
+        menu.Items.Add(scenes);
+        menu.Items.Add("下一个视角", null, (s, e) =>
+        {
+            if (scene < 0) Post("{\"next\":true}");
+            else SelectScene((scene + 1) % (names.Length - 1));
+        });
         pauseItem.CheckOnClick = true;
         pauseItem.Click += (s, e) => UpdatePause();
         menu.Items.Add(pauseItem);
@@ -145,8 +164,8 @@ sealed class Wallpaper : ApplicationContext
             web.Settings.AreDefaultContextMenusEnabled = false;
             web.Settings.AreDevToolsEnabled = false;
             web.Settings.IsStatusBarEnabled = false;
-            web.ProcessFailed += (s, e) => { if (controller != null) controller.CoreWebView2.NavigateToString(Page()); };
-            web.NavigateToString(Page());
+            web.ProcessFailed += (s, e) => { if (controller != null) controller.CoreWebView2.NavigateToString(Page(scene)); };
+            web.NavigateToString(Page(scene));
             paused = false;
             lastMouse = null;
             mouse.Start();
@@ -175,11 +194,11 @@ sealed class Wallpaper : ApplicationContext
         return CoreWebView2Environment.CreateAsync(null, data, options);
     }
 
-    static string Page()
+    static string Page(int initialScene = -1)
     {
         using (var stream = typeof(Wallpaper).Assembly.GetManifestResourceStream("index.html"))
         using (var reader = new StreamReader(stream, Encoding.UTF8))
-            return reader.ReadToEnd();
+            return reader.ReadToEnd().Replace("{{initialScene}}", initialScene.ToString());
     }
 
     void CloseWebView()
@@ -276,6 +295,16 @@ sealed class Wallpaper : ApplicationContext
     {
         using (var key = Registry.CurrentUser.CreateSubKey(OptionsKey))
             key.SetValue(OverlayValue, on ? 1 : 0, RegistryValueKind.DWord);
+    }
+
+    void SelectScene(int index)
+    {
+        scene = index;
+        for (int i = 0; i < scenes.DropDownItems.Count; i++)
+            ((ToolStripMenuItem)scenes.DropDownItems[i]).Checked = i == scene + 1;
+        using (var key = Registry.CurrentUser.CreateSubKey(OptionsKey))
+            key.SetValue(SceneValue, scene, RegistryValueKind.DWord);
+        Post("{\"scene\":" + scene + "}");
     }
 
     void ForwardMouse()

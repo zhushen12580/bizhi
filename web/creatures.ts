@@ -10,9 +10,7 @@ import { code, type Grid } from "./grid";
 export const CELL_W = 13;
 export const CELL_H = 19;
 
-const FISH_COLORS = [0.55, 0.66, 0.77, 0.88, 1].map(
-  (a) => (Math.round(230 * a) << 16) | (Math.round(238 * a) << 8) | Math.round(255 * a),
-);
+const FISH_COLORS = [0x3c7098, 0x75bdbd, 0xffae76, 0xffda8f, 0xfff6db];
 const ACCENTS = [0xe0892c, 0xe03a32, 0xb44ae0, 0x33c8cc, 0x3cb54a, 0x3150e8, 0xd9c14a];
 
 // 亮皮肤用稀疏字符，暗部用密集字符，让字形本身强化明暗。
@@ -178,6 +176,7 @@ export class Creatures {
   private depth: Float32Array;
   private kind: Uint8Array;
   private fishStamp: Uint32Array;
+  private fishGlyph: Uint8Array;
   private frameId = 0;
   private fishBuckets: number[][] = FISH_COLORS.map(() => []);
   private rings: ClickMark[] = [];
@@ -209,6 +208,7 @@ export class Creatures {
     this.depth = new Float32Array(n);
     this.kind = new Uint8Array(n);
     this.fishStamp = new Uint32Array(n);
+    this.fishGlyph = new Uint8Array(n);
   }
 
   /** surfaceOnly：夜海视角只要尾迹，鲨鱼和鱼由场景按透视自己画。 */
@@ -481,7 +481,7 @@ export class Creatures {
       const [d0, d1] = shape.dorsal;
       const [e0, e1] = shape.secondDorsal;
       return (
-        inTriangle(u, a, L * d0, 0, L * d1, 0, L * (d1 + 0.015), L * 0.15) ||
+        inTriangle(u, a, L * (d0 - 0.07), 0, L * d1, 0, L * (d1 + 0.015), L * 0.21) ||
         inTriangle(u, a, L * e0, 0, L * e1, 0, L * (e1 + 0.01), L * 0.05) ||
         inTriangle(u, a, L * 0.86, 0, L * 0.96, 0, L, L * 0.17)
       );
@@ -551,13 +551,14 @@ export class Creatures {
         minY = Math.min(minY, spine[k * 2 + 1]);
         maxY = Math.max(maxY, spine[k * 2 + 1]);
       }
-      const reach = L * 0.36;
+      // 只在最长的鳍能够到的范围内做子采样。转弯时两侧胸鳍的伸展不对称。
+      const reach = sideView ? L * 0.21 : Math.max(L * 0.17, this.finTipLeft, this.finTipRight);
       const c0 = Math.max(0, Math.floor((minX - reach) / CELL_W));
       const c1 = Math.min(cols - 1, Math.floor((maxX + reach) / CELL_W));
       const r0 = Math.max(0, Math.floor((minY - reach) / CELL_H));
       const r1 = Math.min(rows - 1, Math.floor((maxY + reach) / CELL_H));
       if (c0 > c1 || r0 > r1) continue;
-      const skipBeyond = reach + Math.hypot(CELL_W, CELL_H);
+      const skipBeyond = reach + Math.hypot(CELL_W, CELL_H) / 2;
 
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
@@ -594,7 +595,7 @@ export class Creatures {
     }
   }
 
-  paintSharks(grid: Grid, t: number) {
+  paintSharks(grid: Grid, t: number, overlay = false) {
     const { cols, flag, shade, key, depth, kind } = this;
     const rgb = (r: number, g: number, b: number) =>
       (Math.min(255, Math.round(r)) << 16) | (Math.min(255, Math.round(g)) << 8) | Math.min(255, Math.round(b));
@@ -607,6 +608,16 @@ export class Creatures {
       const sh = shade[i];
       const dim = 0.7 + 0.3 * depth[i];
       const [tr, tg, tb] = SHAPES[KINDS[kind[i]]].tint;
+      if (!overlay) {
+        // 以字形密度塑造银蓝色鱼身，背鳍和边缘接住水面透下的光。
+        const v = f === FLAG_EDGE ? sh * 0.96 : f === FLAG_MARK ? 0.18 : f === FLAG_FIN ? 0.54 + sh * 0.31 : 0.34 + sh * 0.68;
+        const light = clamp((v + (k % 17 - 8) * 0.009) * dim, 0, 1);
+        const glyphs = " .:;i+oXS8%#@";
+        const ch = f === FLAG_EYE ? "o" : glyphs[Math.max(1, Math.round(light * (glyphs.length - 1)))];
+        const ink = f === FLAG_EYE ? 0xffb15e : rgb(270 * light * tr, (65 + 202 * light) * tg, (118 + 151 * light) * tb);
+        grid.put(col, row, code(ch), ink);
+        continue;
+      }
       // 颜色错开节奏随机变化，皮肤会微微闪烁。
       const roll = hash3(k, Math.floor(t * 2.4 + (k % 997) / 97), 7);
 
@@ -658,6 +669,7 @@ export class Creatures {
         const i = this.cellIndex(f.x, f.y);
         if (i < 0 || fishStamp[i] === frameId || flag[i]) continue;
         fishStamp[i] = frameId;
+        this.fishGlyph[i] = code(f.depth < 0.72 ? "-" : f.vx > 0 ? ">" : "<");
         const glint = clamp(Math.abs(f.turn) / 3.5, 0, 1);
         const v = 0.3 + (0.4 * (f.depth - 0.55)) / 0.45 + 0.3 * Math.max(glint, f.alarm);
         fishBuckets[clamp(Math.floor(v * FISH_COLORS.length), 0, FISH_COLORS.length - 1)].push(i);
@@ -668,7 +680,7 @@ export class Creatures {
   private paintFish(grid: Grid) {
     const { cols, fishBuckets } = this;
     fishBuckets.forEach((bucket, b) => {
-      for (const i of bucket) grid.put(i % cols, (i / cols) | 0, code("-"), FISH_COLORS[b]);
+      for (const i of bucket) grid.put(i % cols, (i / cols) | 0, this.fishGlyph[i], FISH_COLORS[b]);
     });
   }
 

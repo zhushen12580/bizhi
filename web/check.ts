@@ -2,18 +2,61 @@
 import assert from "node:assert/strict";
 import { CELL_H, CELL_W, Creatures } from "./creatures";
 import { Grid, gridSize } from "./grid";
-import { rotationAt } from "./rotation";
+import { JellySea } from "./jelly";
+import { Rotation } from "./rotation";
 import { above, horizon, shootStar, side, surfaceToWorld } from "./scenes";
 import { clamp } from "./sim/math";
 import { World } from "./sim/world";
 
-const MIN = 60_000;
-assert.equal(rotationAt(0, 10 * MIN, 1500, 3).view, 0);
-assert.equal(rotationAt(0, 10 * MIN, 1500, 3).fade, 0);
-assert.equal(rotationAt(5 * MIN, 10 * MIN, 1500, 3).fade, 1);
-assert.equal(rotationAt(10 * MIN - 750, 10 * MIN, 1500, 3).fade, 0.5);
-assert.equal(rotationAt(10 * MIN + 1, 10 * MIN, 1500, 3).view, 1);
-assert.equal(rotationAt(30 * MIN + 1, 10 * MIN, 1500, 3).view, 0);
+{
+  const period = 600_000;
+  const rotation = new Rotation(4, period);
+  assert.equal(rotation.view, 0);
+  assert.equal(rotation.fade, 1);
+  rotation.tick(period - 750);
+  assert.equal(rotation.fade, 0.5);
+  rotation.tick(750);
+  assert.equal(rotation.view, 1);
+  assert.equal(rotation.fade, 0);
+  rotation.tick(1500);
+  rotation.select(2);
+  rotation.select(3);
+  rotation.tick(460);
+  rotation.tick(period * 3);
+  assert.equal(rotation.view, 3, "固定的场景不应自动切换");
+  rotation.select(-1);
+  rotation.next();
+  rotation.tick(460);
+  assert.equal(rotation.view, 0);
+  rotation.select(2, true);
+  assert.equal(rotation.view, 2, "静态模式下立即切换");
+  assert.equal(rotation.fade, 1);
+}
+
+for (const [w, h] of [[1920, 1080], [420, 900], [5120, 1440]]) {
+  const { cols, rows, cellW, cellH } = gridSize(w, h, 21500);
+  const grid = new Grid(cols, rows);
+  const jelly = new JellySea(grid, cellH / cellW);
+  const snap = (t: number, dt = 0) => {
+    grid.clear();
+    jelly.draw(t, dt);
+    return grid.fg.slice();
+  };
+  const before = snap(1);
+  assert.ok(before.filter((v, i) => i % 4 === 3 && v > 32).length > cols * rows * 0.08);
+  assert.ok(before.every((v, i) => i % 4 !== 3 || v === 0 || (v >= 33 && v <= 126)));
+  assert.notDeepEqual(snap(2), before, "水母应游动");
+  jelly.pointer(4, 18, true, false);
+  jelly.pointer(25, 18, true, false);
+  jelly.pointer(0, 0, false, false);
+  assert.notDeepEqual(snap(1), before, "鼠标移动留下光迹");
+  snap(1, 4);
+  assert.deepEqual(snap(1), before);
+  jelly.pointer(cols / 2, rows * cellH / cellW / 2, true, true);
+  jelly.pointer(0, 0, false, false);
+  assert.notDeepEqual(snap(1, 0.45), before, "点击触发光波");
+  assert.deepEqual(snap(1, 3), before, "水波应消散");
+}
 
 for (const [w, h] of [[1920, 1080], [2880, 1920], [3840, 2160], [5120, 1440]]) {
   const s = gridSize(w, h);
@@ -30,7 +73,7 @@ g.block(3, 1, 65, 0x010203, 0x040506);
 assert.deepEqual([...g.fg.slice(28, 32)], [1, 2, 3, 65]);
 assert.deepEqual([...g.bg.slice(28, 32)], [4, 5, 6, 255]);
 
-const { cols, rows } = gridSize(1920, 1080);
+const { cols, rows } = gridSize(1920, 1080, 14400);
 const W = cols * CELL_W, H = rows * CELL_H;
 const on = surfaceToWorld(W / 2, H, W, H);
 assert.ok(on && Math.abs(on.x - W / 2) < 1e-6 && Math.abs(on.y - H) < 1e-6, "屏幕底部中央对应世界底部中央");
@@ -185,18 +228,20 @@ const energySum = (life: Creatures) => life.energy.reduce((a, b) => a + b, 0);
   const w = emptyWorld();
   const life = new Creatures(cols, rows);
   life.update(w, 1 / 30, false, true);
-  const cells = (t: number) => {
+  const snapshot = (t: number) => {
     const g2 = new Grid(cols, rows);
     horizon(g2, t, life, w);
-    let n = 0;
-    for (let i = 3; i < g2.fg.length; i += 4) if (g2.fg[i] > 32) n++;
-    return n;
+    return g2.fg;
   };
-  // 星星亮度随时间变化但字符不变，所以字符格数可以直接比较。
-  const quiet = cells(100.3);
-  shootStar(Math.floor(cols * 0.5), 2, 100);
-  assert.ok(cells(100.3) > quiet, "流星应该多画出字符");
-  assert.equal(cells(105), quiet, "流星应该很快消失");
+  // 极光和海浪本身也会改变字符，比较同一时刻有、无流星的画面。
+  const quiet = snapshot(100.3);
+  const after = snapshot(105);
+  shootStar(0, 2, 100);
+  const left = snapshot(100.3);
+  assert.notDeepEqual(left, quiet, "贴边点击天空也应出现流星");
+  shootStar(cols - 1, 2, 100);
+  assert.notDeepEqual(snapshot(100.3), left, "连续点击应能出现多颗流星");
+  assert.deepEqual(snapshot(105), after, "流星应该很快消失");
 }
 
 console.log("check ok");

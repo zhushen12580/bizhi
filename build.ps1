@@ -1,4 +1,5 @@
 ﻿# 构建 dist\bizhi.exe。只需要 Node.js；C# 编译器和运行库来自 Windows 自带的 .NET Framework。
+param([string]$OutDir = 'dist')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -29,13 +30,15 @@ if (-not (Test-Path $sdk)) {
 $core = (Get-ChildItem "$sdk\lib" -Recurse -Filter Microsoft.Web.WebView2.Core.dll | Select-Object -First 1).FullName
 $loader = "$sdk\runtimes\win-x64\native\WebView2Loader.dll"
 
-New-Item -ItemType Directory -Force dist | Out-Null
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:dist\bizhi.exe `
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$exe = Join-Path $OutDir 'bizhi.exe'
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" `
     /win32manifest:host\app.manifest /resource:.build\index.html,index.html "/reference:$core" host\*.cs
 if ($LASTEXITCODE -ne 0) { throw 'C# 编译失败' }
-Copy-Item $core, $loader dist\
+Copy-Item $core, $loader $OutDir
+Copy-Item .build\index.html (Join-Path $OutDir 'preview.html')
 
-$self = Start-Process dist\bizhi.exe -ArgumentList '--check' -Wait -PassThru
+$self = Start-Process $exe -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
 if ($self.ExitCode -ne 0) { throw '宿主自检失败' }
 
-Get-ChildItem dist | Select-Object Name, Length
+Get-ChildItem $OutDir | Select-Object Name, Length

@@ -1,15 +1,54 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>字符海</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>字符海 · ASCII 动态壁纸</title>
 <style>
 html, body { margin: 0; height: 100%; background: #02070d; overflow: hidden; }
-canvas { display: block; width: 100vw; height: 100vh; font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; }
+canvas { display: block; width: 100vw; height: 100vh; font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; touch-action: none; }
+nav {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex; align-items: center; padding: 5px; gap: 2px;
+  background: #041327db; border: 1px solid #9ddfff33; border-radius: 24px;
+  backdrop-filter: blur(15px); box-shadow: 0 8px 40px #0005;
+  opacity: 0; transform: translate(-50%, 8px); pointer-events: none;
+  transition: opacity .35s, transform .35s;
+}
+[hidden] { display: none; }
+nav.visible, nav:focus-within:has(:focus-visible) { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+button {
+  display: grid; place-items: center; height: 36px; padding: 0 14px; background: none;
+  border: 0; border-radius: 18px; color: #c7deeb; white-space: nowrap; cursor: pointer;
+  font: 500 13px "Microsoft YaHei UI", "PingFang SC", sans-serif; letter-spacing: .06em;
+}
+button:has(svg) { width: 36px; padding: 0; }
+button:hover { background: #eefcff14; color: white; }
+button[aria-pressed=true] { color: #8dfaf0; }
+button.current { background: #8dfaf023; color: #aafff5; }
+button:focus-visible { outline: 2px solid #8dfaf0; }
+svg { height: 18px; width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+@media (max-width: 510px) {
+  button { font-size: 12px; padding: 0 5px; letter-spacing: 0; }
+  button:has(svg) { width: 30px; }
+}
+@media (max-width: 360px) {
+  button { white-space: normal; width: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { nav { transition: none; } }
 </style>
 </head>
 <body>
-<canvas aria-hidden="true"></canvas>
+<canvas data-start="{{initialScene}}" role="img" aria-label="由 ASCII 字符组成的海洋，移动或点击可与画面互动"></canvas>
+<nav hidden aria-label="壁纸预览">
+  <button data-scene="-1" title="自动轮换，每 10 分钟换一幕 (0)" aria-label="自动轮换"><svg viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M20 11a8 8 0 0 0-14-4m-2 6a8 8 0 0 0 14 4"/></svg></button>
+  <button data-scene="0" title="固定浮光水母 (1)">浮光水母</button>
+  <button data-scene="1" title="固定浅礁巡游 (2)">浅礁巡游</button>
+  <button data-scene="2" title="固定蓝潮俯瞰 (3)">蓝潮俯瞰</button>
+  <button data-scene="3" title="固定极光月海 (4)">极光月海</button>
+  <button id="play"><svg viewBox="0 0 24 24"><path/></svg></button>
+  <button id="fullscreen" title="切换全屏" aria-label="切换全屏"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+</nav>
 <script>/*BUNDLE*/</script>
 </body>
 </html>
